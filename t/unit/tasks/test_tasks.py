@@ -1,3 +1,4 @@
+import json
 import socket
 import tempfile
 from datetime import datetime, timedelta
@@ -737,6 +738,36 @@ class test_task_retries(TasksCase):
                 assert self.retry_task_mockapply.applied
             finally:
                 self.retry_task_mockapply.applied = 0
+        finally:
+            self.retry_task_mockapply.pop_request()
+
+    def test_retry_with_exception_class(self):
+        # ``raise MyCustomException`` instantiates the class, so
+        # ``retry(exc=MyCustomException)`` should too: the class itself
+        # can't be stored by a result backend using JSON (see #7455).
+        self.retry_task_mockapply.push_request()
+        try:
+            self.retry_task_mockapply.request.called_directly = False
+            ret = self.retry_task_mockapply.retry(
+                args=[4, 4], exc=MyCustomException, throw=False,
+            )
+            assert isinstance(ret.exc, MyCustomException)
+            prepared = self.app.backend.prepare_exception(ret.exc, 'json')
+            assert prepared['exc_type'] == 'MyCustomException'
+            json.dumps(prepared)  # must not raise
+        finally:
+            self.retry_task_mockapply.applied = 0
+            self.retry_task_mockapply.pop_request()
+
+    def test_retry_with_exception_class_max_retries_exceeded(self):
+        self.retry_task_mockapply.push_request()
+        try:
+            self.retry_task_mockapply.request.called_directly = False
+            self.retry_task_mockapply.request.retries = 3
+            with pytest.raises(MyCustomException):
+                self.retry_task_mockapply.retry(
+                    args=[4, 4], exc=MyCustomException, max_retries=3,
+                )
         finally:
             self.retry_task_mockapply.pop_request()
 

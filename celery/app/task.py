@@ -876,6 +876,10 @@ class Task:
                 has been explicitly set to :const:`False`, and is considered
                 normal operation.
         """
+        if isinstance(exc, type) and issubclass(exc, BaseException):
+            # ``raise SomeError`` instantiates the class, so do the same:
+            # result backends can't serialize the class itself (#7455).
+            exc = exc()
         request = self.request
         retries = request.retries + 1
         if max_retries is not None:
